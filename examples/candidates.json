@@ -1,0 +1,7 @@
+{
+  "question": "Как проверить карточки?",
+  "branches": [
+    {"route": "knowledge", "results": [{"path": "Reference/Example.md"}]},
+    {"route": "title", "results": [{"path": "Reference/Example.md"}]}
+  ]
+}
