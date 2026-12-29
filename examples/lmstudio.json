@@ -1,0 +1,8 @@
+{
+  "provider": "lmstudio",
+  "port": 1234,
+  "model": "text-embedding-nomic-embed-text-v1.5",
+  "revision": "v1.5-Q4_K_M",
+  "dimensions": 768,
+  "template": "nomic"
+}

@@ -1,0 +1,8 @@
+{
+  "provider": "ollama",
+  "port": 11434,
+  "model": "nomic-embed-text:latest",
+  "revision": "replace-with-local-model-digest",
+  "dimensions": 768,
+  "template": "nomic"
+}
