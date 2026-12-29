@@ -1,0 +1,10 @@
+/bin/
+/obsidian-rag-kit
+/obsidian-rag-kit.json
+/evidence.json
+*.sqlite
+*.sqlite-*
+.ork-build-*
+/examples/state/
+*.db
+*.db-*
