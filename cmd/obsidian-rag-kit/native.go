@@ -55,14 +55,29 @@ func safe(err error) error {
 }
 
 func nativeDoctor(ctx context.Context, c coverage.Config, out, diag io.Writer) int {
-	r := coverage.Measure(ctx, c, false, time.Now())
-	status := "OK"
+	r, snapshot := coverage.Inspect(ctx, c, false, time.Now())
+	report := map[string]any{"coverage": r, "manifest": "OK", "runtime": "not_probed", "single_writer": "unverified", "last_checked_at": nil, "last_published_at": nil}
 	code := r.State.Code()
-	if err := engine.Check(ctx, c); err != nil {
-		status = safe(err).Error()
+	if err := engine.CheckSnapshot(ctx, c, snapshot); err != nil {
+		report["manifest"] = safe(err).Error()
+		var reason coverage.ManifestError
+		if errors.As(err, &reason) && manifestHints[reason] != "" {
+			report["manifest_reason"] = reason
+		} else {
+			report["manifest_reason"] = "manifest_unavailable"
+		}
 		code = 3
+	} else if snapshot != nil {
+		for _, field := range []string{"last_checked_at", "last_published_at"} {
+			if at, err := time.Parse(time.RFC3339Nano, snapshot.Settings[field]); err == nil && !at.IsZero() && !at.After(time.Now()) {
+				report[field] = at.UTC()
+			}
+		}
+		if slices.Contains(r.Reasons, "missing") || slices.Contains(r.Reasons, "stale") {
+			report["hint"] = "Проверьте работу синхронизации или выполните sync, если писатель не запущен."
+		}
 	}
-	if json.NewEncoder(out).Encode(map[string]any{"coverage": r, "manifest": status, "runtime": "not_probed", "single_writer": "unverified"}) != nil {
+	if json.NewEncoder(out).Encode(report) != nil {
 		_, _ = fmt.Fprintln(diag, "Ошибка вывода отчёта.")
 		return 3
 	}

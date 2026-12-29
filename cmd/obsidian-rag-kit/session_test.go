@@ -74,8 +74,12 @@ func TestSession(t *testing.T) {
 		}
 	}
 	write(t, filepath.Join(c.Vault, "Reference", "New.md"), []byte("quartz"))
+	write(t, filepath.Join(c.Vault, "Outside.md"), []byte("# Feldspar"))
 	first, stopFirst := start()
 	wait(first, "watching")
+	if result, err := engine.Search(ctx, c, "root", engine.Query{Queries: []string{"feldspar"}}); err != nil || len(result.Results) != 1 {
+		t.Fatal("session did not sync the whole profile", err)
+	}
 	second, stopSecond := start()
 	wait(second, "standby")
 	if err := engine.Write(ctx, c, false, false, discard); !errors.Is(err, engine.ErrBusy) {

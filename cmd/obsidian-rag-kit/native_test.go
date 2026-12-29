@@ -112,6 +112,12 @@ func TestSearchMCP(t *testing.T) {
 			t.Fatal("unexpectedly allowed", call.Name)
 		}
 	}
+	before := read(t, c.Database)
+	write(t, filepath.Join(c.Vault, "Reference", "New.md"), []byte("# Feldspar"))
+	res, err := cs.CallTool(ctx, &mcp.CallToolParams{Name: "vault_search", Arguments: engine.Query{Queries: []string{"feldspar"}}})
+	if err != nil || res.IsError || !bytes.Equal(before, read(t, c.Database)) {
+		t.Fatal("read-only MCP changed the database or refused search", err)
+	}
 	if err := os.Rename(c.Vault, c.Vault+"-original"); err != nil {
 		t.Fatal(err)
 	}

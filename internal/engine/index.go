@@ -322,13 +322,17 @@ func publish(ctx context.Context, c coverage.Config, file string, rebuild bool) 
 	if fi, e := os.Lstat(file); e != nil || !os.SameFile(info, fi) {
 		return stats, ErrStorage
 	}
-	if !changed {
-		return stats, nil
-	}
-	stats.Generation++
-	settings := map[string]string{"vault_id": id, "policy": policy, "space": key, "db_version": strconv.Itoa(stats.Generation)}
-	if coverage.VaultIDVersion != "" {
-		settings["vault_id_version"] = coverage.VaultIDVersion
+	checked := time.Now().UTC().Format(time.RFC3339Nano)
+	settings := map[string]string{"last_checked_at": checked}
+	if changed {
+		stats.Generation++
+		settings["last_published_at"] = checked
+		settings["db_version"] = strconv.Itoa(stats.Generation)
+		settings["vault_id"] = id
+		if coverage.VaultIDVersion != "" {
+			settings["vault_id_version"] = coverage.VaultIDVersion
+		}
+		settings["policy"], settings["space"] = policy, key
 	}
 	for k, v := range settings {
 		if _, err = tx.ExecContext(ctx, `INSERT OR REPLACE INTO settings VALUES(?,?)`, k, v); err != nil {

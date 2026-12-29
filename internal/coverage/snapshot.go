@@ -189,7 +189,7 @@ func (s *Snapshot) Matches(path, version string) bool {
 func ReadSettings(ctx context.Context, tx *sql.Tx) (map[string]string, error) {
 	settings := map[string]string{}
 	rows, err := tx.QueryContext(ctx, `SELECT key,value FROM settings WHERE key IN
-	('index_schema_version','db_version','last_indexed','ignore_patterns','vault_path','chunk_tokens','context_length','embedding_model','embedding_dim','space','vault_id','vault_id_version','policy')`)
+	('index_schema_version','db_version','last_indexed','ignore_patterns','vault_path','chunk_tokens','context_length','embedding_model','embedding_dim','space','vault_id','vault_id_version','policy','last_checked_at','last_published_at')`)
 	if err != nil {
 		return nil, errSchema
 	}
