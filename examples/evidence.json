@@ -1,0 +1,31 @@
+{
+  "owner": {
+    "policy_hash": "",
+    "vault": "",
+    "database": "",
+    "include_patterns": [],
+    "ignore_patterns": ["Private/**", "Experiments/Drafts/**"],
+    "respect_gitignore": true,
+    "chunk_tokens": 128,
+    "context_length": 512,
+    "schema": "1",
+    "encoder": {
+      "space": "synthetic-v1",
+      "model": "synthetic",
+      "revision": "1",
+      "dimension": 768,
+      "document_template": "document-v1",
+      "query_template": "query-v1",
+      "pooling": "mean",
+      "normalization": "l2",
+      "metric": "cosine"
+    },
+    "provider": "local",
+    "endpoint_id": "test-local",
+    "runtime": "synthetic",
+    "ohs": "0.17.11"
+  },
+  "launch": null,
+  "runtime": null,
+  "manifest": null
+}
