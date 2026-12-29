@@ -1,0 +1,36 @@
+name: Go
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: macos-15
+    env:
+      GOTOOLCHAIN: local
+      GOFLAGS: -tags=sqlite_fts5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: .go-version
+      - run: |
+          test "$(go env GOVERSION)" = "go$(<.go-version)"
+          go version
+          test "$(go env GOOS)/$(go env GOARCH)" = darwin/arm64
+          go mod download
+          go mod verify
+          go build ./...
+          go vet ./...
+          go test ./...
+          set -o pipefail
+          go test -race -count=1 -json ./... | tee "$RUNNER_TEMP/race.jsonl"
+          for test in TestSnapshotWAL TestReplacedSnapshot TestWatchCancel TestStableRecovery TestCoverageGolden TestCoverageCLI TestNativeCLI TestNativeSync TestProviders TestSearchMCP \
+            TestVaultIdentity TestDarwinVaultDirectory TestManifestRefusal TestPublicationTransition TestRootSwapDuringSync TestDoctorFreshness TestNativeVectors TestSession; do
+            jq -se --arg name "$test" 'any(.[]; .Action == "pass" and .Test == $name)' "$RUNNER_TEMP/race.jsonl"
+          done
+          git diff --exit-code -- go.mod go.sum
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: darwin-arm64-race
+          path: ${{ runner.temp }}/race.jsonl
