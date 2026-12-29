@@ -1,0 +1,16 @@
+{
+  "vault": "./vault",
+  "database": "./index.sqlite",
+  "scopes": [
+    {"name": "manuals", "path": "Reference", "required": true},
+    {"name": "lab", "path": "Experiments", "required": false},
+    {"name": "root", "path": ".", "required": false}
+  ],
+  "include": ["."],
+  "exclude": ["Private", "Experiments/Drafts"],
+  "git": "respect",
+  "warn_missing": 1,
+  "warn_stale": 1,
+  "sync_interval": "30s",
+  "timeout": "10s"
+}

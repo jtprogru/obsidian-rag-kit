@@ -1,0 +1,4 @@
+2026-01-01T00:00:00Z UNKNOWN expected=6674 present=N/A missing=N/A unexpected=N/A stale=N/A coverage=N/A
+index_failures=N/A without_chunks=N/A
+Причины: snapshot_unreadable
+Проверьте доступ, схему и наличие WAL.

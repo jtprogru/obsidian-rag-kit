@@ -1,0 +1,8 @@
+2026-01-01T00:00:00Z WARN expected=6674 present=6673 missing=1 unexpected=0 stale=N/A coverage=99.99%
+knowledge 4790/4790 100.00% missing=0 unexpected=0
+archive 304/304 100.00% missing=0 unexpected=0
+journal 1578/1578 100.00% missing=0 unexpected=0
+root 1/2 50.00% missing=1 unexpected=0
+index_failures=N/A without_chunks=N/A
+Причины: missing
+Повторите проверку после синхронизации.

@@ -1,0 +1,5 @@
+2026-01-01T00:00:00Z BUILDING expected=6674 present=N/A missing=N/A unexpected=N/A stale=N/A coverage=N/A
+staged=10 pending=N/A
+index_failures=N/A without_chunks=N/A
+Причины: first_build
+Дождитесь публикации и повторите проверку.

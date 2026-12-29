@@ -1,0 +1,8 @@
+2026-01-01T00:00:00Z CRITICAL expected=6674 present=4792 missing=1882 unexpected=0 stale=N/A coverage=71.80%
+knowledge 4790/4790 100.00% missing=0 unexpected=0
+archive 0/304 0.00% missing=304 unexpected=0
+journal 0/1578 0.00% missing=1578 unexpected=0
+root 2/2 100.00% missing=0 unexpected=0
+index_failures=N/A without_chunks=N/A
+Причины: scope_lost, missing
+Сверьте политику и владельца индекса до использования поиска.

@@ -1,0 +1,3 @@
+# Указатель
+
+См. [[Reference/Example]].

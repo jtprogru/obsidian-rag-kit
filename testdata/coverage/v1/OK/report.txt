@@ -1,0 +1,7 @@
+2026-01-01T00:00:00Z OK expected=6674 present=6674 missing=0 unexpected=0 stale=N/A coverage=100.00%
+knowledge 4790/4790 100.00% missing=0 unexpected=0
+archive 304/304 100.00% missing=0 unexpected=0
+journal 1578/1578 100.00% missing=0 unexpected=0
+root 2/2 100.00% missing=0 unexpected=0
+index_failures=N/A without_chunks=N/A
+Проверка завершена.

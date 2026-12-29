@@ -1,0 +1,1 @@
+{"schema_version":1,"observed_at":"2026-01-01T00:00:00Z","state":"BUILDING","reasons":["first_build"],"snapshot_id":null,"policy_hash":"profile","expected":6674,"present":null,"missing":null,"unexpected":null,"coverage":null,"stale":null,"index_failures":null,"without_chunks":null,"vector_readiness":null,"scopes":[],"build":{"active":true,"staged":10,"pending":null}}
