@@ -25,11 +25,25 @@ func nativeCommand(s string) bool {
 	return slices.Contains([]string{"index", "sync", "search", "related", "serve", "session"}, s)
 }
 
+var manifestHints = map[coverage.ManifestError]string{
+	coverage.ErrVaultLegacy:      "старая привязка индекса; проверьте профиль и выполните index в новом приватном каталоге",
+	coverage.ErrVaultUnavailable: "не удалось определить хранилище; проверьте доступ к тому и повторите doctor",
+	coverage.ErrVaultMismatch:    "другое хранилище; сверьте корень vault и путь к БД, не перезаписывайте индекс",
+	coverage.ErrManifest:         "повреждённый или неподдерживаемый манифест; проверьте БД и версию программы",
+	engine.ErrPolicy:             "изменились фильтры или области; верните прежний профиль либо явно пересоберите индекс командой index",
+	engine.ErrSpace:              "изменились параметры эмбеддингов; проверьте модель и профиль, для смены пространства нужен index",
+	engine.ErrChanged:            "публикация изменилась во время проверки; повторите doctor",
+}
+
 func safe(err error) error {
 	if err == nil {
 		return nil
 	}
-	for _, e := range []error{engine.ErrBusy, engine.ErrStorage, engine.ErrScan, engine.ErrDrift, engine.ErrFTS, engine.ErrQuery, embedding.ErrUnavailable, embedding.ErrResponse, embedding.ErrRevision} {
+	var reason coverage.ManifestError
+	if errors.As(err, &reason) && manifestHints[reason] != "" {
+		return fmt.Errorf("%s: %s", reason, manifestHints[reason])
+	}
+	for _, e := range []error{engine.ErrBusy, engine.ErrStorage, engine.ErrScan, engine.ErrVectors, engine.ErrNoModel, engine.ErrFTS, engine.ErrQuery, embedding.ErrUnavailable, embedding.ErrResponse, embedding.ErrRevision} {
 		if errors.Is(err, e) {
 			return e
 		}

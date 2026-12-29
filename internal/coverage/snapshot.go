@@ -170,15 +170,26 @@ func attempt(ctx context.Context, path string, afterRead func()) (*Snapshot, err
 		}
 		return s, nil
 	}
-	st := opened.Sys().(*syscall.Stat_t)
-	s.ID = digest(fmt.Sprintf("%d:%d:%s", st.Dev, st.Ino, version))
+	s.ID = snapshotID(opened, version)
 	return s, nil
 }
 
-func published(ctx context.Context, tx *sql.Tx) (*Snapshot, error) {
-	s := &Snapshot{Settings: map[string]string{}, Modified: map[string]float64{}}
+func snapshotID(info os.FileInfo, version string) string {
+	st := info.Sys().(*syscall.Stat_t)
+	return digest(fmt.Sprintf("%d:%d:%s", st.Dev, st.Ino, version))
+}
+
+// Matches checks that a reader is still looking at the same database and generation.
+func (s *Snapshot) Matches(path, version string) bool {
+	info, err := os.Lstat(path)
+	return err == nil && info.Mode().IsRegular() && s.ID == snapshotID(info, version)
+}
+
+// ReadSettings reads the manifest inside the caller's publication transaction.
+func ReadSettings(ctx context.Context, tx *sql.Tx) (map[string]string, error) {
+	settings := map[string]string{}
 	rows, err := tx.QueryContext(ctx, `SELECT key,value FROM settings WHERE key IN
-	('index_schema_version','db_version','last_indexed','ignore_patterns','vault_path','chunk_tokens','context_length','embedding_model','embedding_dim','space','vault_id','policy')`)
+	('index_schema_version','db_version','last_indexed','ignore_patterns','vault_path','chunk_tokens','context_length','embedding_model','embedding_dim','space','vault_id','vault_id_version','policy')`)
 	if err != nil {
 		return nil, errSchema
 	}
@@ -189,13 +200,22 @@ func published(ctx context.Context, tx *sql.Tx) (*Snapshot, error) {
 		if rows.Scan(&k, &v) != nil {
 			return nil, errSchema
 		}
-		if v.Valid {
-			s.Settings[k] = v.String
+		if v.Valid || k == "vault_id_version" {
+			settings[k] = v.String
 		}
 	}
 	if rows.Err() != nil {
 		return nil, errRead
 	}
+	return settings, nil
+}
+
+func published(ctx context.Context, tx *sql.Tx) (*Snapshot, error) {
+	settings, err := ReadSettings(ctx, tx)
+	if err != nil {
+		return nil, err
+	}
+	s := &Snapshot{Settings: settings, Modified: map[string]float64{}}
 	native := s.Settings["index_schema_version"] == "ork-1"
 	if native {
 		var id int
@@ -271,7 +291,7 @@ func published(ctx context.Context, tx *sql.Tx) (*Snapshot, error) {
 	if mtime == 1 {
 		query = "SELECT path, mtime FROM notes"
 	}
-	rows, err = tx.QueryContext(ctx, query)
+	rows, err := tx.QueryContext(ctx, query)
 	if err != nil {
 		return nil, errSchema
 	}

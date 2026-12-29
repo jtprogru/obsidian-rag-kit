@@ -112,4 +112,24 @@ func TestSearchMCP(t *testing.T) {
 			t.Fatal("unexpectedly allowed", call.Name)
 		}
 	}
+	if err := os.Rename(c.Vault, c.Vault+"-original"); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.CopyFS(c.Vault, os.DirFS("../../examples/vault")); err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{"vault_search", "vault_cards", "vault_related"} {
+		args := map[string]any{"queries": []string{"Пример"}}
+		if name == "vault_related" {
+			args = map[string]any{"path": "Reference/Example.md"}
+		}
+		result, err := cs.CallTool(ctx, &mcp.CallToolParams{Name: name, Arguments: args})
+		if err != nil || !result.IsError || result.StructuredContent != nil {
+			t.Fatal("unexpected MCP result after substitution", name, err)
+		}
+		body, err := json.Marshal(result.Content)
+		if err != nil || !bytes.Contains(body, []byte("vault_mismatch")) || bytes.Contains(body, []byte(c.Vault)) || bytes.Contains(body, []byte("Пример")) {
+			t.Fatal("unsafe MCP diagnostic", name, err)
+		}
+	}
 }

@@ -186,11 +186,17 @@ func TestNativeVectors(t *testing.T) {
 			}
 			before = requests.Load()
 			c.Embedding.Revision = "v2"
-			if _, err = Search(ctx, c, "", q); !errors.Is(err, ErrDrift) || requests.Load() != before {
+			if _, err = Search(ctx, c, "", q); !errors.Is(err, ErrSpace) || requests.Load() != before {
 				t.Fatal("untrusted space", err)
 			}
-			if err := Write(ctx, c, false, false, discard); !errors.Is(err, ErrDrift) {
+			if err := Write(ctx, c, false, false, discard); !errors.Is(err, ErrSpace) {
 				t.Fatal(err)
+			}
+			other := c
+			other.Vault = t.TempDir()
+			other.Exclude = nil
+			if _, err := Search(ctx, other, "", q); !errors.Is(err, coverage.ErrVaultMismatch) || requests.Load() != before {
+				t.Fatal("mismatched vault must block the model", err)
 			}
 			c.Embedding.Revision = "v1"
 			fail.Store(true)
@@ -263,12 +269,12 @@ func TestWriterIsolation(t *testing.T) {
 	if r := coverage.Measure(t.Context(), copy, false, time.Now()); r.State != coverage.Unknown || len(r.Reasons) == 0 || r.Reasons[0] != "vault_mismatch" {
 		t.Fatal(r)
 	}
-	if err := Write(t.Context(), copy, true, false, discard); !errors.Is(err, ErrDrift) {
+	if err := Write(t.Context(), copy, true, false, discard); !errors.Is(err, coverage.ErrVaultMismatch) {
 		t.Fatal(err)
 	}
 	copy = c
 	copy.Exclude = []string{"Reference"}
-	if err := Write(t.Context(), copy, false, false, discard); !errors.Is(err, ErrDrift) {
+	if err := Write(t.Context(), copy, false, false, discard); !errors.Is(err, ErrPolicy) {
 		t.Fatal(err)
 	}
 	if err := os.Symlink(c.Database, filepath.Join(c.Vault, "bad.md")); err != nil {

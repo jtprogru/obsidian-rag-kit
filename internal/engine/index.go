@@ -7,7 +7,6 @@ import (
 	"database/sql"
 	"encoding/binary"
 	"errors"
-	"fmt"
 	"io"
 	"maps"
 	"math"
@@ -15,6 +14,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"syscall"
 	"time"
@@ -24,10 +24,17 @@ import (
 	"golang.org/x/text/unicode/norm"
 )
 
+const (
+	ErrPolicy  coverage.ManifestError = "policy_mismatch"
+	ErrSpace   coverage.ManifestError = "embedding_mismatch"
+	ErrChanged coverage.ManifestError = "snapshot_changed"
+)
+
 var (
 	ErrStorage = errors.New("нужен собственный индекс в приватном каталоге вне vault")
 	ErrBusy    = errors.New("каталог индекса уже занят писателем")
-	ErrDrift   = errors.New("индекс не соответствует профилю; нужна отдельная сборка index")
+	ErrVectors = errors.New("некорректные векторы в индексе")
+	ErrNoModel = errors.New("для этого режима нужна модель в профиле")
 	ErrScan    = errors.New("изменился или недоступен состав хранилища")
 	ErrFTS     = errors.New("SQLite без FTS5: пересоберите через make build")
 )
@@ -144,21 +151,23 @@ func verified(file string) bool {
 }
 
 type manifest struct {
-	generation           int
-	vault, space, policy string
+	generation    int
+	space, policy string
 }
 
 func readManifest(ctx context.Context, tx *sql.Tx, c coverage.Config) (manifest, error) {
-	var m manifest
-	err := tx.QueryRowContext(ctx, `SELECT (SELECT value FROM settings WHERE key='db_version'), (SELECT value FROM settings WHERE key='vault_id'), (SELECT value FROM settings WHERE key='space'), (SELECT value FROM settings WHERE key='policy') FROM settings WHERE key='index_schema_version' AND value='ork-1'`).Scan(&m.generation, &m.vault, &m.space, &m.policy)
-	if err != nil || m.generation < 1 {
-		return m, ErrStorage
+	s, err := coverage.ReadSettings(ctx, tx)
+	if err != nil {
+		return manifest{}, ErrStorage
 	}
-	id, err := c.VaultID()
-	if err != nil || id != m.vault {
-		return m, ErrDrift
+	generation, err := strconv.Atoi(s["db_version"])
+	if err != nil || generation < 1 || s["index_schema_version"] != "ork-1" {
+		return manifest{}, coverage.ErrManifest
 	}
-	return m, nil
+	if err := c.CheckVault(s); err != nil {
+		return manifest{}, err
+	}
+	return manifest{generation, s["space"], s["policy"]}, nil
 }
 
 // Write holds one directory lock across the initial scan and every optional polling cycle.
@@ -200,19 +209,19 @@ func Write(ctx context.Context, c coverage.Config, rebuild, watch bool, emit fun
 
 func publish(ctx context.Context, c coverage.Config, file string, rebuild bool) (Stats, error) {
 	var stats Stats
-	id, err := c.VaultID()
-	if err != nil {
-		return stats, ErrStorage
-	}
-	inv, err := coverage.Scan(ctx, c)
-	if err != nil {
-		return stats, ErrScan
-	}
 	root, err := os.OpenRoot(c.Vault)
 	if err != nil {
 		return stats, ErrScan
 	}
 	defer closeHandle(root)
+	id, err := c.VaultID()
+	if err != nil {
+		return stats, err
+	}
+	inv, err := coverage.Scan(ctx, c)
+	if err != nil {
+		return stats, ErrScan
+	}
 	_, err = os.Lstat(file)
 	fresh := errors.Is(err, os.ErrNotExist)
 	if fresh && !rebuild {
@@ -262,10 +271,22 @@ func publish(ctx context.Context, c coverage.Config, file string, rebuild bool) 
 		if err != nil {
 			return stats, err
 		}
-		if !rebuild && (m.space != key || m.policy != policy) {
-			return stats, ErrDrift
+		if !rebuild && m.policy != policy {
+			return stats, ErrPolicy
+		}
+		if !rebuild && m.space != key {
+			return stats, ErrSpace
 		}
 		stats.Generation = m.generation
+	}
+	// Never send notes from a root swapped between the walk and the manifest check.
+	pinned, err := root.Stat(".")
+	if err != nil {
+		return stats, ErrScan
+	}
+	current, err := os.Stat(c.Vault)
+	if err != nil || !os.SameFile(pinned, current) {
+		return stats, coverage.ErrVaultMismatch
 	}
 	var client *embedding.Client
 	if c.Embedding != nil {
@@ -282,16 +303,7 @@ func publish(ctx context.Context, c coverage.Config, file string, rebuild bool) 
 	if err = tx.QueryRowContext(ctx, `SELECT count(*),count(vector) FROM chunks`).Scan(&stats.Chunks, &stats.Vectors); err != nil {
 		return stats, err
 	}
-	if !changed {
-		return stats, nil
-	}
-	stats.Generation++
-	for k, v := range map[string]string{"vault_id": id, "policy": policy, "space": key, "db_version": fmt.Sprint(stats.Generation)} {
-		if _, err = tx.ExecContext(ctx, `INSERT OR REPLACE INTO settings VALUES(?,?)`, k, v); err != nil {
-			return stats, err
-		}
-	}
-	if client != nil {
+	if changed && client != nil {
 		if err = client.Verify(ctx); err != nil {
 			return stats, err
 		}
@@ -300,11 +312,28 @@ func publish(ctx context.Context, c coverage.Config, file string, rebuild bool) 
 	if err != nil || !slices.Equal(inv.Expected, after.Expected) || !maps.Equal(inv.Modified, after.Modified) {
 		return stats, ErrScan
 	}
-	if now, e := c.VaultID(); e != nil || now != id {
-		return stats, ErrScan
+	now, err := c.VaultID()
+	if err != nil {
+		return stats, err
+	}
+	if now != id {
+		return stats, coverage.ErrVaultMismatch
 	}
 	if fi, e := os.Lstat(file); e != nil || !os.SameFile(info, fi) {
 		return stats, ErrStorage
+	}
+	if !changed {
+		return stats, nil
+	}
+	stats.Generation++
+	settings := map[string]string{"vault_id": id, "policy": policy, "space": key, "db_version": strconv.Itoa(stats.Generation)}
+	if coverage.VaultIDVersion != "" {
+		settings["vault_id_version"] = coverage.VaultIDVersion
+	}
+	for k, v := range settings {
+		if _, err = tx.ExecContext(ctx, `INSERT OR REPLACE INTO settings VALUES(?,?)`, k, v); err != nil {
+			return stats, err
+		}
 	}
 	if err = tx.Commit(); err != nil {
 		return stats, err

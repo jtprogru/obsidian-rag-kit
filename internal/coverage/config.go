@@ -1,13 +1,13 @@
 package coverage
 
 import (
+	"encoding/hex"
 	"encoding/json/v2"
 	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
-	"syscall"
 	"time"
 
 	"github.com/jtprogru/obsidian-rag-kit/internal/embedding"
@@ -30,22 +30,61 @@ type Config struct {
 	Timeout      time.Duration      `json:"timeout"`
 }
 
+// ManifestError is a public reason code, never a path or a raw OS error.
+type ManifestError string
+
+func (e ManifestError) Error() string { return string(e) }
+
+const (
+	ErrVaultUnavailable ManifestError = "vault_identity_unavailable"
+	ErrVaultLegacy      ManifestError = "vault_identity_legacy"
+	ErrVaultMismatch    ManifestError = "vault_mismatch"
+	ErrManifest         ManifestError = "manifest_invalid"
+)
+
 // VaultID binds a native publication to the physical directory without storing its path.
 func (c Config) VaultID() (string, error) {
 	p, err := filepath.Abs(c.Vault)
 	if err != nil {
-		return "", err
+		return "", ErrVaultUnavailable
 	}
 	p, err = filepath.EvalSymlinks(p)
 	if err != nil {
-		return "", err
+		return "", ErrVaultUnavailable
 	}
-	info, err := os.Stat(p)
-	if err != nil || !info.IsDir() {
-		return "", errors.New("vault_unavailable")
+	return directoryID(p)
+}
+
+func validDigest(value string) bool {
+	if len(value) != 64 || strings.ToLower(value) != value {
+		return false
 	}
-	st := info.Sys().(*syscall.Stat_t)
-	return digest(fmt.Sprintf("%s:%d:%d", p, st.Dev, st.Ino)), nil
+	_, err := hex.DecodeString(value)
+	return err == nil
+}
+
+// CheckVault rejects unversioned Darwin publications even if the old device number still matches.
+func (c Config) CheckVault(settings map[string]string) error {
+	stored := settings["vault_id"]
+	space, ok := settings["space"]
+	if !ok || (space != "" && !validDigest(space)) || !validDigest(settings["policy"]) || !validDigest(stored) {
+		return ErrManifest
+	}
+	version, present := settings["vault_id_version"]
+	if !present && VaultIDVersion != "" {
+		return ErrVaultLegacy
+	}
+	if present && (version == "" || version != VaultIDVersion) {
+		return ErrManifest
+	}
+	id, err := c.VaultID()
+	if err != nil {
+		return err
+	}
+	if id != stored {
+		return ErrVaultMismatch
+	}
+	return nil
 }
 
 // LoadConfig resolves locations relative to the config without opening either.

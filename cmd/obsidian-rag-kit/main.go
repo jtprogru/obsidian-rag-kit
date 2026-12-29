@@ -24,7 +24,8 @@ const help = `obsidian-rag-kit — локальный поиск и провер
              obsidian-rag-kit related --config FILE [--scope NAME] [--limit N] ПУТЬ
              obsidian-rag-kit serve --config FILE --scope NAME  (MCP stdio, только чтение)
              obsidian-rag-kit session --config FILE --scope NAME  (MCP + обновление существующего индекса всего профиля до закрытия клиента)
-             obsidian-rag-kit doctor --config FILE  (без вызова модели)
+             obsidian-rag-kit doctor --config FILE  (привязка и покрытие без вызова модели)
+  index     при старой привязке на macOS укажите в копии профиля новую БД в отдельном приватном каталоге
   search    без аргументов читает один вопрос из stdin; результат в JSON
 Использование: obsidian-rag-kit coverage --config FILE [--format text|json] [--watch 30s] [--paths]
               obsidian-rag-kit doctor --config FILE --evidence FILE  (JSON, без запуска OHS)

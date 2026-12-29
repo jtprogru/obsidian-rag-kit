@@ -9,6 +9,7 @@ import (
 	"math"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"unicode/utf8"
 
@@ -102,7 +103,7 @@ func read(ctx context.Context, c coverage.Config, fn func(*sql.Tx, manifest) err
 		return err
 	}
 	if m.policy != policyHash(c) {
-		return ErrDrift
+		return ErrPolicy
 	}
 	return fn(tx, m)
 }
@@ -114,9 +115,17 @@ func policyHash(c coverage.Config) string {
 
 // Check verifies the published local manifest without contacting a model.
 func Check(ctx context.Context, c coverage.Config) error {
+	return CheckSnapshot(ctx, c, nil)
+}
+
+// CheckSnapshot also rejects a publication change between coverage and doctor.
+func CheckSnapshot(ctx context.Context, c coverage.Config, s *coverage.Snapshot) error {
 	return read(ctx, c, func(_ *sql.Tx, m manifest) error {
+		if s != nil && !s.Matches(c.Database, strconv.Itoa(m.generation)) {
+			return ErrChanged
+		}
 		if m.space != space(c) {
-			return ErrDrift
+			return ErrSpace
 		}
 		return nil
 	})
@@ -144,7 +153,7 @@ func Search(ctx context.Context, c coverage.Config, scope string, q Query) (Resu
 	if r.Mode != "lexical" {
 		// Don't pin the read transaction while the model runs.
 		if c.Embedding == nil {
-			return Result{}, ErrDrift
+			return Result{}, ErrNoModel
 		}
 		if err = Check(ctx, c); err != nil {
 			return Result{}, err
@@ -163,7 +172,7 @@ func Search(ctx context.Context, c coverage.Config, scope string, q Query) (Resu
 	}
 	err = read(ctx, c, func(tx *sql.Tx, m manifest) error {
 		if vectors != nil && m.space != space(c) {
-			return ErrDrift
+			return ErrSpace
 		}
 		r.Generation = m.generation
 		combined := map[string]Hit{}
@@ -283,7 +292,7 @@ func semantic(ctx context.Context, tx *sql.Tx, permit map[string]bool, status st
 			continue
 		}
 		if len(b) != 4*len(queries[0]) {
-			return nil, ErrDrift
+			return nil, ErrVectors
 		}
 		for i, q := range queries {
 			var score, norm2 float64
@@ -293,7 +302,7 @@ func semantic(ctx context.Context, tx *sql.Tx, permit map[string]bool, status st
 				norm2 += v * v
 			}
 			if math.IsNaN(norm2) || math.Abs(norm2-1) > 0.001 {
-				return nil, ErrDrift
+				return nil, ErrVectors
 			}
 			if h, ok := best[i][name]; !ok || h.Score < score {
 				best[i][name] = Hit{Path: name, row: row, Score: score}

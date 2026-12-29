@@ -140,8 +140,8 @@ func Inspect(ctx context.Context, cfg Config, details bool, at time.Time) (Repor
 		return r, nil
 	}
 	if cfg.Engine == "native" {
-		if id, e := cfg.VaultID(); e != nil || id != s.Settings["vault_id"] {
-			r.Reasons = append(r.Reasons, "vault_mismatch")
+		if err := cfg.CheckVault(s.Settings); err != nil {
+			r.Reasons = append(r.Reasons, err.Error())
 			return r, nil
 		}
 	}
